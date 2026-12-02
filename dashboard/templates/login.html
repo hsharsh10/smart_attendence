@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VisionTrack — Sign In</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', sans-serif;
+        }
+
+        body {
+            background-color: #0b0f14;
+            color: #e8edf3;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .login-card {
+            background-color: #11171f;
+            border: 1px solid #202a35;
+            border-radius: 16px;
+            width: 420px;
+            max-width: 100%;
+            padding: 36px 32px;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .brand-header {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+
+        .logo-circle {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #45d483, #5b8def);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            font-size: 22px;
+            font-weight: 700;
+            margin: 0 auto 16px auto;
+            box-shadow: 0 4px 20px rgba(69, 212, 131, 0.25);
+        }
+
+        .brand-title {
+            font-size: 26px;
+            font-weight: 700;
+            color: #ffffff;
+            letter-spacing: -0.5px;
+            margin-bottom: 6px;
+        }
+
+        .brand-subtitle {
+            font-size: 13px;
+            color: #718096;
+            font-weight: 500;
+        }
+
+        .alert {
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 14px;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+
+        .alert.error {
+            background: rgba(231, 76, 95, 0.15);
+            color: #e74c5f;
+            border: 1px solid rgba(231, 76, 95, 0.3);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 14px;
+        }
+
+        .alert.success {
+            background: rgba(69, 212, 131, 0.15);
+            color: #45d483;
+            border: 1px solid rgba(69, 212, 131, 0.3);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 14px;
+        }
+
+        form {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            text-align: left;
+        }
+
+        label {
+            font-size: 12px;
+            font-weight: 600;
+            color: #a0aec0;
+            letter-spacing: 0.3px;
+        }
+
+        input[type="text"],
+        input[type="password"],
+        select {
+            width: 100%;
+            background-color: #0b0f14;
+            border: 1px solid #202a35;
+            color: #ffffff;
+            border-radius: 8px;
+            padding: 12px;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        select {
+            cursor: pointer;
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23718096' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 14px center;
+            background-size: 14px;
+            padding-right: 36px;
+        }
+
+        select option {
+            background-color: #11171f;
+            color: #ffffff;
+        }
+
+        input[type="text"]:focus,
+        input[type="password"]:focus,
+        select:focus {
+            border-color: #45d483;
+            box-shadow: 0 0 0 2px rgba(69, 212, 131, 0.2);
+        }
+
+        .btn-submit {
+            width: 100%;
+            background: linear-gradient(135deg, #45d483, #5b8def);
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 700;
+            border-radius: 8px;
+            padding: 14px;
+            cursor: pointer;
+            border: none;
+            transition: opacity 0.2s, transform 0.15s;
+            margin-top: 6px;
+        }
+
+        .btn-submit:hover {
+            opacity: 0.9;
+        }
+
+        .btn-submit:active {
+            transform: scale(0.99);
+        }
+
+        .hint-box {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid #202a35;
+            border-radius: 8px;
+            padding: 12px 14px;
+            margin-top: 20px;
+            text-align: center;
+            font-size: 12px;
+            color: #718096;
+            line-height: 1.5;
+        }
+
+        .hint-box .hint-title {
+            font-weight: 600;
+            color: #cbd5e0;
+            margin-bottom: 3px;
+        }
+
+        .hint-box .hint-credentials {
+            color: #a0aec0;
+        }
+
+        .hint-box .hint-credentials strong {
+            color: #ffffff;
+            font-weight: 600;
+        }
+
+        .footer-text {
+            text-align: center;
+            font-size: 12px;
+            color: #718096;
+            margin-top: 22px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="login-card">
+        <div class="brand-header">
+            <div class="logo-circle">VT</div>
+            <div class="brand-title">VisionTrack</div>
+            <div class="brand-subtitle">AI Presence &amp; Attention Monitor</div>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, message in messages %}
+              <div class='alert {{ category }}'>{{ message }}</div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        <form method="POST" action="/login">
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" placeholder="Enter username" required autofocus>
+            </div>
+
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" placeholder="Enter password" required>
+            </div>
+
+            <button type="submit" class="btn-submit">Sign In &amp; Enter Dashboard</button>
+        </form>
+
+        <div class="hint-box">
+            <div class="hint-title">Demo Credentials</div>
+            <div class="hint-credentials">Username: <strong>admin</strong> &nbsp;|&nbsp; Password: <strong>admin123</strong></div>
+        </div>
+
+        <div class="footer-text">
+            &copy; 2025 VisionTrack — Jagannath University
+        </div>
+    </div>
+
+</body>
+</html>

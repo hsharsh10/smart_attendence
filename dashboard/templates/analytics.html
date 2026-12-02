@@ -1,0 +1,149 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="header">
+    <div>
+        <h1 class="page-title">Analytics & Insights</h1>
+    </div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-title">Total Records</div>
+        <div class="stat-value">{{ total_records | default(0) }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-title">Overall Avg Attention</div>
+        <div class="stat-value blue">{{ overall_avg_attention | default(0) | round(1) }}%</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-title">Students Tracked</div>
+        <div class="stat-value">{{ student_averages|length if student_averages else 0 }}</div>
+    </div>
+</div>
+
+<div class="section-grid" style="grid-template-columns: 1fr 1fr;">
+    <!-- Attention Scores Bar Chart -->
+    <div class="card">
+        <div class="card-header">Student Attention Scores</div>
+        {% if student_averages and student_averages|length > 0 %}
+        <div class="bar-chart-container">
+            {% for st in student_averages %}
+            <div class="bar-row">
+                <div class="bar-label" title="{{ st.name }}">{{ st.name | default('Unknown') }}</div>
+                <div class="bar-track">
+                    {% set val = st.avg_attention | default(0) | float %}
+                    {% set bar_class = 'poor' %}
+                    {% if val >= 80 %} {% set bar_class = 'excellent' %}
+                    {% elif val >= 60 %} {% set bar_class = 'good' %}
+                    {% elif val >= 40 %} {% set bar_class = 'average' %}
+                    {% endif %}
+                    <div class="bar-fill {{ bar_class }}" style="width: {{ val }}%;"></div>
+                </div>
+                <div class="bar-value">{{ val | round(1) }}%</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">📊</div>
+            <div>No student attention data available.</div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Daily Attendance -->
+    <div class="card">
+        <div class="card-header">Daily Attendance</div>
+        {% if attendance_by_date and attendance_by_date|length > 0 %}
+        <div class="bar-chart-container">
+            {% for day in attendance_by_date %}
+            <div class="bar-row">
+                <div class="bar-label">{{ day[0] if day[0] else '-' }}</div>
+                <div class="bar-track">
+                    {% set max_count = 100 %}
+                    {% set cnt = day[1] if day[1] else 0 %}
+                    {% set pct = (cnt / max_count * 100) if max_count > 0 else 0 %}
+                    <div class="bar-fill good" style="width: {{ pct }}%; max-width: 100%;"></div>
+                </div>
+                <div class="bar-value">{{ day[1] if day[1] else 0 }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">📈</div>
+            <div>No daily attendance data available.</div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Attention Trend Chart (Chart.js) -->
+<div class="card" style="margin-top: 24px;">
+    <div class="card-header">Attention Trends</div>
+    {% if attention_data_json and attention_data_json != '[]' %}
+    <div class="chart-container" style="position: relative; height: 300px;">
+        <canvas id="attentionChart"></canvas>
+    </div>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const canvas = document.getElementById('attentionChart');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            try {
+                const rawData = {{ attention_data_json | safe }};
+                if (Array.isArray(rawData) && rawData.length > 0) {
+                    const sortedData = rawData.reverse(); // chronological order
+                    const labels = sortedData.map(item => item.time || item.date);
+                    const scores = sortedData.map(item => item.attention_score);
+
+                    new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: labels,
+                            datasets: [{
+                                label: 'Attention Score (%)',
+                                data: scores,
+                                borderColor: '#5b8def',
+                                backgroundColor: 'rgba(91, 141, 239, 0.1)',
+                                fill: true,
+                                tension: 0.3
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                legend: {
+                                    labels: { color: '#e8edf3' }
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    grid: { color: 'rgba(255,255,255,0.05)' },
+                                    ticks: { color: '#718096' }
+                                },
+                                y: {
+                                    grid: { color: 'rgba(255,255,255,0.05)' },
+                                    ticks: { color: '#718096' },
+                                    min: 0,
+                                    max: 100
+                                }
+                            }
+                        }
+                    });
+                }
+            } catch (e) {
+                console.error("Error loading chart data", e);
+            }
+        });
+    </script>
+    {% else %}
+    <div class="empty-state">
+        <div class="empty-icon">📉</div>
+        <div>Not enough data to display attention trends.</div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

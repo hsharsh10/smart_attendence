@@ -1,0 +1,137 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="header">
+    <div>
+        <h1 class="page-title">
+            Presence Overview
+            <span class="live-badge">LIVE</span>
+        </h1>
+    </div>
+    <div class="header-date">{{ current_date | default('Unknown Date') }}</div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-title">Registered Members</div>
+        <div class="stat-value">{{ total_students | default(0) }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-title">Present Today</div>
+        <div class="stat-value green">{{ present_students | default(0) }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-title">Absent Today</div>
+        <div class="stat-value red">{{ absent_students | default(0) }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-title">Avg Attention</div>
+        <div class="stat-value blue">{{ average_attention | default(0) | round(1) }}%</div>
+    </div>
+</div>
+
+<!-- Live Camera Video Feed Container -->
+<div class="card" style="margin-bottom: 24px; overflow: hidden;">
+    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 16px;">📷</span>
+            <span>Live Camera Feed & AI Recognition</span>
+        </div>
+        <div style="font-size: 11px; color: var(--text-secondary);">
+            Real-time Attendance & Attention Analysis
+        </div>
+    </div>
+    <div style="background-color: #05070a; text-align: center; border-top: 1px solid var(--border-color); position: relative; min-height: 380px; display: flex; align-items: center; justify-content: center;">
+        <img id="live-video-stream" src="/video_feed" style="max-width: 100%; height: auto; max-height: 480px; display: block; margin: 0 auto;" alt="Live Camera Feed">
+    </div>
+</div>
+
+<div class="section-grid">
+    <!-- Left: Attendance Table -->
+    <div class="card">
+        <div class="card-header">Recent Attendance</div>
+        <div class="table-container">
+            {% if records and records|length > 0 %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Student</th>
+                        <th>Date</th>
+                        <th>Time</th>
+                        <th>Status</th>
+                        <th>Attention</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in records %}
+                    <tr>
+                        <td>{{ record.student | default('Unknown') }}</td>
+                        <td>{{ record.date | default('-') }}</td>
+                        <td>{{ record.time | default('-') }}</td>
+                        <td>
+                            {% if record.status|lower == 'present' %}
+                                <span class="status-badge present">Present</span>
+                            {% else %}
+                                <span class="status-badge absent">Absent</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% set att = record.attention | default(0) | float %}
+                            {% if att >= 70 %}
+                                <span class="attention-high">{{ att }}%</span>
+                            {% elif att >= 40 %}
+                                <span class="attention-medium">{{ att }}%</span>
+                            {% else %}
+                                <span class="attention-low">{{ att }}%</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-icon">📋</div>
+                <div>No attendance records yet</div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Right: Students List -->
+    <div class="card">
+        <div class="card-header">Live Student Status</div>
+        <div class="student-list">
+            {% if students and students|length > 0 %}
+                {% for st in students %}
+                <div class="student-list-item">
+                    <div class="student-info">
+                        <div class="avatar">{{ st.name[0]|upper if st.name else '?' }}</div>
+                        <div>
+                            <div class="student-name">{{ st.name | default('Unknown') }}</div>
+                            {% if st.status|lower == 'present' %}
+                                <div class="status-badge present" style="margin-top: 4px; font-size: 10px; padding: 2px 6px;">Present</div>
+                            {% else %}
+                                <div class="status-badge absent" style="margin-top: 4px; font-size: 10px; padding: 2px 6px;">Absent</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div style="text-align: right;">
+                        {% set satt = st.attention | default(0) | float %}
+                        <div class="{% if satt >= 70 %}attention-high{% elif satt >= 40 %}attention-medium{% else %}attention-low{% endif %}">
+                            {{ satt }}%
+                        </div>
+                        <div style="font-size: 10px; color: var(--text-secondary);">Focus</div>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="empty-state">
+                    <div class="empty-icon">👥</div>
+                    <div>No students currently tracked</div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

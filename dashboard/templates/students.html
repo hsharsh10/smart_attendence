@@ -1,0 +1,365 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+    <div>
+        <h1 class="page-title">All Members</h1>
+        <div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px;">
+            Showing enrolled members for <strong style="color: var(--accent-blue);">{{ current_classroom | default('BTech AIML') }}</strong>
+        </div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px;">
+        <button class="btn btn-secondary" onclick="openAddClassroomModal()" style="display: flex; align-items: center; gap: 6px;">
+            <span>🏫 + Add Classroom</span>
+        </button>
+        <button class="btn btn-primary" onclick="openRegisterModal()">
+            <span>➕ Register New Member</span>
+        </button>
+        <div class="live-badge" style="background-color: rgba(91, 141, 239, 0.1); color: var(--accent-blue);" id="enrolled-count">
+            {{ all_students|length if all_students else 0 }} Members
+        </div>
+    </div>
+</div>
+
+<!-- Live Camera Video Feed Card -->
+<div class="card" style="margin-bottom: 24px; overflow: hidden;">
+    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 16px;">📹</span>
+            <span>Live Camera Feed &amp; Student Face Capture</span>
+        </div>
+        <div id="student-cam-badge" class="camera-status-pill idle">
+            <span class="dot"></span>
+            <span class="text">Camera Idle</span>
+        </div>
+    </div>
+    <div style="background-color: #05070a; text-align: center; border-top: 1px solid var(--border-color); position: relative; min-height: 340px; display: flex; align-items: center; justify-content: center;">
+        <img id="student-page-stream" src="/video_feed" style="max-width: 100%; height: auto; max-height: 420px; display: block; margin: 0 auto;" alt="Live Camera Stream">
+    </div>
+</div>
+
+{% if all_students and all_students|length > 0 %}
+<div class="students-grid" id="students-grid">
+    {% for student in all_students %}
+    <div class="student-card"
+         id="card-{{ student.name | replace(' ', '_') }}"
+         data-classroom="{{ student.classroom | default('N/A') }}">
+
+        <!-- Classroom Badge (top-right) -->
+        <div style="position: absolute; top: 12px; right: 12px;">
+            {% set cls = student.classroom | default('N/A') %}
+            {% if cls == 'BTech AIML' %}
+                <span class="classroom-badge aiml">AIML</span>
+            {% elif cls == 'BTech FSD' %}
+                <span class="classroom-badge fsd">FSD</span>
+            {% else %}
+                <span class="classroom-badge other">{{ cls }}</span>
+            {% endif %}
+        </div>
+
+        <div class="student-card-avatar">
+            {{ student.name[0]|upper if student.name else '?' }}
+        </div>
+        <div class="student-card-name">{{ student.name | default('Unknown Student') }}</div>
+
+        <div class="student-card-details">
+            <div class="detail-row">
+                <span>📋 Roll: {{ student.roll_no | default('N/A') }}</span>
+            </div>
+            <div class="detail-row">
+                <span>🎓 Batch: {{ student.batch | default('N/A') }}</span>
+                <span>📚 {{ student.course | default('N/A') }}</span>
+            </div>
+            <div class="detail-row">
+                <span>🏫 {{ student.classroom | default('N/A') }}</span>
+            </div>
+        </div>
+
+        <div class="student-card-stats">
+            <div class="stat-mini">
+                <span class="lbl">Attendance</span>
+                <span class="val att">{{ student.attendance_count | default(0) }}</span>
+            </div>
+            <div class="stat-mini">
+                <span class="lbl">Avg Focus</span>
+                <span class="val focus">{{ student.avg_attention | default(0) | round(1) }}%</span>
+            </div>
+        </div>
+
+        <!-- Remove Button -->
+        <div style="padding: 12px 0 0; border-top: 1px solid var(--border-color); margin-top: 12px;">
+            <button class="btn-remove" onclick="openRemoveModal('{{ student.name }}')">
+                🗑️ Remove Student
+            </button>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+
+{% else %}
+<div class="card">
+    <div class="empty-state">
+        <div class="empty-icon">👨‍🎓</div>
+        <div>No students registered yet. Click "Register New Student" above to capture face images!</div>
+    </div>
+</div>
+{% endif %}
+
+
+<!-- ===== Register Student Modal ===== -->
+<div id="register-modal" class="modal-backdrop">
+    <div class="modal" style="max-width: 540px;">
+        <div class="modal-header">
+            <div class="modal-title">Register New Member</div>
+            <button class="modal-close" onclick="closeRegisterModal()">&times;</button>
+        </div>
+        <form id="registerForm" onsubmit="submitRegistration(event)">
+            <div class="form-group">
+                <label class="form-label">Full Name *</label>
+                <input type="text" id="reg_name" class="form-input" placeholder="e.g. Rahul Sharma" required>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div class="form-group">
+                    <label class="form-label">Roll Number</label>
+                    <input type="text" id="reg_roll" class="form-input" placeholder="e.g. 102">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Batch / Year</label>
+                    <input type="text" id="reg_batch" class="form-input" placeholder="e.g. 2024">
+                </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div class="form-group">
+                    <label class="form-label">Course / Department</label>
+                    <input type="text" id="reg_course" class="form-input" placeholder="e.g. B.Tech CSE">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Classroom</label>
+                    <select id="reg_classroom" class="form-input" style="cursor:pointer;">
+                        {% for c in classrooms %}
+                            <option value="{{ c }}" {% if current_classroom == c %}selected{% endif %}>{{ c }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="closeRegisterModal()">Cancel</button>
+                <button type="submit" id="btn-submit-reg" class="btn btn-primary">
+                    <span>📸 Start Live Face Capture</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+
+<!-- ===== Remove Student Confirmation Modal ===== -->
+<div id="remove-modal" class="modal-backdrop">
+    <div class="modal" style="max-width: 440px;">
+        <div class="modal-header" style="border-bottom-color: rgba(231,76,95,0.3);">
+            <div class="modal-title" style="color: var(--accent-red);">⚠️ Remove Student</div>
+            <button class="modal-close" onclick="closeRemoveModal()">&times;</button>
+        </div>
+        <div style="padding: 24px;">
+            <p style="color: var(--text-secondary); margin-bottom: 14px; line-height: 1.6;">
+                Are you sure you want to remove
+                <strong id="remove-student-name" style="color: var(--text-primary);"></strong>?
+            </p>
+            <div style="background: rgba(231,76,95,0.08); border: 1px solid rgba(231,76,95,0.25); border-radius: 8px; padding: 14px; font-size: 13px; color: #e74c5f; line-height: 1.85;">
+                This will permanently delete:<br>
+                🗑️ Student record from database<br>
+                📊 All attendance history<br>
+                🧠 All attention data<br>
+                📁 Face image dataset folder<br>
+                🔄 Face model will be retrained automatically
+            </div>
+        </div>
+        <div class="modal-actions" style="padding: 0 24px 24px;">
+            <button type="button" class="btn btn-secondary" onclick="closeRemoveModal()">Cancel</button>
+            <button type="button" id="btn-confirm-remove"
+                style="background: #e74c5f; color: #fff; border: none; border-radius: 8px; padding: 10px 20px; font-size: 14px; font-weight: 600; cursor: pointer; transition: opacity 0.2s;"
+                onclick="confirmRemove()">
+                🗑️ Yes, Remove Student
+            </button>
+        </div>
+    </div>
+</div>
+
+
+<style>
+/* ── Student card relative so badge can be absolute ── */
+.student-card { position: relative; }
+
+/* ── Classroom badges ── */
+.classroom-badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 20px;
+}
+.classroom-badge.aiml {
+    background: rgba(69, 212, 131, 0.12);
+    color: #45d483;
+    border: 1px solid rgba(69, 212, 131, 0.3);
+}
+.classroom-badge.fsd {
+    background: rgba(91, 141, 239, 0.12);
+    color: #5b8def;
+    border: 1px solid rgba(91, 141, 239, 0.3);
+}
+.classroom-badge.other {
+    background: rgba(245, 166, 35, 0.12);
+    color: #f5a623;
+    border: 1px solid rgba(245, 166, 35, 0.3);
+}
+
+/* ── Remove button ── */
+.btn-remove {
+    width: 100%;
+    background: rgba(231, 76, 95, 0.1);
+    color: #e74c5f;
+    border: 1px solid rgba(231, 76, 95, 0.3);
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+    text-align: center;
+}
+.btn-remove:hover {
+    background: rgba(231, 76, 95, 0.22);
+    border-color: rgba(231, 76, 95, 0.6);
+}
+
+</style>
+
+
+<script>
+    let _studentToRemove = null;
+
+
+    /* ── Register Modal ── */
+    function openRegisterModal() {
+        document.getElementById('register-modal').classList.add('active');
+    }
+    function closeRegisterModal() {
+        document.getElementById('register-modal').classList.remove('active');
+    }
+
+    /* ── Remove Modal ── */
+    function openRemoveModal(name) {
+        _studentToRemove = name;
+        document.getElementById('remove-student-name').textContent = name;
+        document.getElementById('remove-modal').classList.add('active');
+    }
+    function closeRemoveModal() {
+        _studentToRemove = null;
+        document.getElementById('remove-modal').classList.remove('active');
+    }
+
+    async function confirmRemove() {
+        if (!_studentToRemove) return;
+
+        const btn = document.getElementById('btn-confirm-remove');
+        btn.disabled = true;
+        btn.textContent = '⏳ Removing...';
+
+        try {
+            const res = await fetch('/api/remove_student', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: _studentToRemove })
+            });
+            const data = await res.json();
+
+            if (res.ok && data.status === 'success') {
+                showToast(data.message + ' Face model retraining in background...', 'success');
+                closeRemoveModal();
+
+                const cardId = 'card-' + _studentToRemove.replace(/ /g, '_');
+                const card = document.getElementById(cardId);
+                if (card) {
+                    card.style.transition = 'opacity 0.4s, transform 0.4s';
+                    card.style.opacity = '0';
+                    card.style.transform = 'scale(0.9)';
+                    setTimeout(() => card.remove(), 420);
+                }
+
+                setTimeout(() => location.reload(), 2000);
+            } else {
+                showToast(data.message || 'Failed to remove student', 'error');
+            }
+        } catch (e) {
+            showToast('Error connecting to server', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '🗑️ Yes, Remove Student';
+        }
+    }
+
+    /* ── Register Submit ── */
+    async function submitRegistration(event) {
+        event.preventDefault();
+        const name      = document.getElementById('reg_name').value.trim();
+        const roll_no   = document.getElementById('reg_roll').value.trim();
+        const batch     = document.getElementById('reg_batch').value.trim();
+        const course    = document.getElementById('reg_course').value.trim();
+        const classroom = document.getElementById('reg_classroom').value.trim();
+
+        if (!name) { showToast('Student name is required', 'error'); return; }
+
+        const btn = document.getElementById('btn-submit-reg');
+        btn.disabled = true;
+        btn.innerHTML = '<span>⏳ Starting Live Stream...</span>';
+
+        try {
+            const res = await fetch('/api/register_student', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, roll_no, batch, course, classroom })
+            });
+            const data = await res.json();
+            if (res.ok && data.status === 'success') {
+                showToast(data.message, 'success');
+                closeRegisterModal();
+                document.getElementById('registerForm').reset();
+                document.getElementById('student-page-stream').scrollIntoView({ behavior: 'smooth' });
+                monitorRegistrationProgress();
+            } else {
+                showToast(data.message || 'Registration failed', 'error');
+            }
+        } catch (e) {
+            showToast('Error connecting to server', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<span>📸 Start Live Face Capture</span>';
+        }
+    }
+
+    function monitorRegistrationProgress() {
+        const badge = document.getElementById('student-cam-badge');
+        const interval = setInterval(async () => {
+            try {
+                const res = await fetch('/api/camera_status');
+                const data = await res.json();
+                if (data.registration_active) {
+                    if (badge) {
+                        badge.className = 'camera-status-pill busy';
+                        badge.querySelector('.text').innerText =
+                            `Capturing ${data.reg_name}: ${data.reg_count}/${data.reg_max}`;
+                    }
+                } else {
+                    clearInterval(interval);
+                    showToast('Registration complete & model retrained! Refreshing...', 'success');
+                    setTimeout(() => location.reload(), 1500);
+                }
+            } catch (e) { clearInterval(interval); }
+        }, 1500);
+    }
+</script>
+{% endblock %}

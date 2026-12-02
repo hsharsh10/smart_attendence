@@ -1,0 +1,209 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+    <div>
+        <h1 class="page-title">Attendance History</h1>
+        <div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px;">
+            {% if current_classroom %}
+                Showing records for <strong style="color: var(--accent-blue);">{{ current_classroom }}</strong>
+            {% else %}
+                All attendance records
+            {% endif %}
+        </div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <!-- Date filter -->
+        <input type="date" id="dateFilter" onchange="filterTable()"
+            style="background: #11171f; color: var(--text-primary); border: 1px solid var(--border-color);
+                   border-radius: 8px; padding: 8px 12px; font-size: 13px; outline: none; cursor: pointer;">
+
+        <!-- Search -->
+        <input type="text" id="searchFilter" onkeyup="filterTable()" placeholder="🔍 Search member..."
+            style="background: #11171f; color: var(--text-primary); border: 1px solid var(--border-color);
+                   border-radius: 8px; padding: 8px 12px; font-size: 13px; outline: none; width: 180px;">
+
+        <!-- Reset -->
+        <button onclick="resetFilters()"
+            style="background: transparent; color: var(--text-secondary); border: 1px solid var(--border-color);
+                   border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer;">
+            ↺ Reset
+        </button>
+
+        <div class="live-badge" style="background-color: rgba(69, 212, 131, 0.1); color: var(--accent-green);" id="record-count">
+            {{ all_attendance|length if all_attendance else 0 }} Records
+        </div>
+    </div>
+</div>
+
+<!-- Summary Stats Row -->
+{% if all_attendance and all_attendance|length > 0 %}
+<div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px;">
+    {% set total = all_attendance|length %}
+    {% set present_count = all_attendance | selectattr('status', 'equalto', 'Present') | list | length %}
+    {% set high_att = all_attendance | selectattr('attention', 'ge', 70) | list | length if all_attendance else 0 %}
+
+    <div class="stat-card" style="padding: 16px 20px;">
+        <div class="stat-title">Total Records</div>
+        <div class="stat-value" style="font-size: 22px;">{{ total }}</div>
+    </div>
+    <div class="stat-card" style="padding: 16px 20px;">
+        <div class="stat-title">Present</div>
+        <div class="stat-value green" style="font-size: 22px;">{{ present_count }}</div>
+    </div>
+    <div class="stat-card" style="padding: 16px 20px;">
+        <div class="stat-title">High Focus (≥70%)</div>
+        <div class="stat-value blue" style="font-size: 22px;">{{ high_att }}</div>
+    </div>
+    <div class="stat-card" style="padding: 16px 20px;">
+        <div class="stat-title">Avg Attention</div>
+        {% if all_attendance %}
+            {% set scores = all_attendance | map(attribute='attention') | select | list %}
+            {% if scores %}
+                <div class="stat-value" style="font-size: 22px; color: var(--accent-green);">
+                    {{ (scores | sum / scores | length) | round(1) }}%
+                </div>
+            {% else %}
+                <div class="stat-value" style="font-size: 22px;">—</div>
+            {% endif %}
+        {% else %}
+            <div class="stat-value" style="font-size: 22px;">—</div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="table-container">
+        {% if all_attendance and all_attendance|length > 0 %}
+        <table id="attendance-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th onclick="sortTable(1)" style="cursor:pointer;">Member ↕</th>
+                    <th onclick="sortTable(2)" style="cursor:pointer;">Date ↕</th>
+                    <th>Time</th>
+                    <th>Status</th>
+                    <th onclick="sortTable(5)" style="cursor:pointer;">Attention ↕</th>
+                </tr>
+            </thead>
+            <tbody id="attendance-body">
+                {% for record in all_attendance %}
+                <tr data-date="{{ record.date | default('') }}" data-name="{{ record.student | default('') | lower }}">
+                    <td style="color: var(--text-secondary); font-size: 12px;">{{ loop.index }}</td>
+                    <td>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <div style="width: 28px; height: 28px; border-radius: 50%;
+                                background: linear-gradient(135deg, #45d483, #5b8def);
+                                display: flex; align-items: center; justify-content: center;
+                                font-size: 11px; font-weight: 700; color: #fff; flex-shrink: 0;">
+                                {{ record.student[0]|upper if record.student else '?' }}
+                            </div>
+                            <span>{{ record.student | default('Unknown') }}</span>
+                        </div>
+                    </td>
+                    <td>{{ record.date | default('-') }}</td>
+                    <td style="color: var(--text-secondary); font-size: 13px;">{{ record.time | default('-') }}</td>
+                    <td>
+                        {% if record.status|lower == 'present' %}
+                            <span class="status-badge present">● Present</span>
+                        {% else %}
+                            <span class="status-badge absent">● Absent</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% set att = record.attention | default(0) | float %}
+                        {% if att >= 70 %}
+                            <span class="att-pill high">{{ att }}%</span>
+                        {% elif att >= 40 %}
+                            <span class="att-pill medium">{{ att }}%</span>
+                        {% else %}
+                            <span class="att-pill low">{{ att }}%</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <!-- No filter results -->
+        <div id="no-results" style="display:none; text-align:center; padding: 48px 0; color: var(--text-secondary);">
+            <div style="font-size: 40px; margin-bottom: 12px;">🔍</div>
+            <div>No records match your filter.</div>
+        </div>
+
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">📅</div>
+            <div>No attendance records found for this classroom.</div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+/* Attendance pills */
+.att-pill {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+}
+.att-pill.high   { background: rgba(69,212,131,0.12); color: #45d483; border: 1px solid rgba(69,212,131,0.3); }
+.att-pill.medium { background: rgba(245,166,35,0.12); color: #f5a623; border: 1px solid rgba(245,166,35,0.3); }
+.att-pill.low    { background: rgba(231,76,95,0.12);  color: #e74c5f; border: 1px solid rgba(231,76,95,0.3); }
+
+.status-badge.present { background: rgba(69,212,131,0.12); color: #45d483; border: 1px solid rgba(69,212,131,0.3); border-radius: 20px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
+.status-badge.absent  { background: rgba(231,76,95,0.12);  color: #e74c5f; border: 1px solid rgba(231,76,95,0.3);  border-radius: 20px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
+
+/* Sortable header hover */
+thead th[onclick]:hover { color: var(--accent-blue); }
+</style>
+
+<script>
+function filterTable() {
+    const dateVal  = document.getElementById('dateFilter').value;
+    const searchVal = document.getElementById('searchFilter').value.toLowerCase().trim();
+    const rows = document.querySelectorAll('#attendance-body tr');
+    let visible = 0;
+
+    rows.forEach(row => {
+        const rowDate = row.dataset.date || '';
+        const rowName = row.dataset.name || '';
+        const dateOk   = !dateVal   || rowDate === dateVal;
+        const searchOk = !searchVal || rowName.includes(searchVal);
+        if (dateOk && searchOk) {
+            row.style.display = '';
+            visible++;
+        } else {
+            row.style.display = 'none';
+        }
+    });
+
+    document.getElementById('no-results').style.display    = visible === 0 ? 'block' : 'none';
+    document.getElementById('record-count').textContent     = visible + ' Records';
+}
+
+function resetFilters() {
+    document.getElementById('dateFilter').value  = '';
+    document.getElementById('searchFilter').value = '';
+    filterTable();
+}
+
+// Basic table sort
+function sortTable(colIndex) {
+    const tbody = document.getElementById('attendance-body');
+    const rows  = Array.from(tbody.querySelectorAll('tr'));
+    const asc   = tbody.dataset.sort === String(colIndex);
+    tbody.dataset.sort = asc ? '' : String(colIndex);
+
+    rows.sort((a, b) => {
+        const aT = a.cells[colIndex] ? a.cells[colIndex].textContent.trim() : '';
+        const bT = b.cells[colIndex] ? b.cells[colIndex].textContent.trim() : '';
+        return asc ? bT.localeCompare(aT) : aT.localeCompare(bT);
+    });
+    rows.forEach(r => tbody.appendChild(r));
+}
+</script>
+{% endblock %}
