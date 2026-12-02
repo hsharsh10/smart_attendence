@@ -45,7 +45,7 @@ from camera_stream import camera_manager
 # ============================================================
 
 app = Flask(__name__)
-app.secret_key = 'visiontrack_secret_2025'
+app.secret_key = os.environ.get('SECRET_KEY', 'visiontrack_secret_2025')
 
 # Hardcoded credentials (can be expanded to DB later)
 USERS = {
@@ -512,9 +512,12 @@ def analytics():
 # ============================================================
 
 if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5000))
+    host = "0.0.0.0" if "PORT" in os.environ else "127.0.0.1"
+    debug = os.environ.get("FLASK_DEBUG", "true").lower() == "true"
     app.run(
-        host="127.0.0.1",
-        port=5000,
-        debug=True,
+        host=host,
+        port=port,
+        debug=debug,
         use_reloader=False
     )
