@@ -17,7 +17,5 @@ Thumbs.db
 # Logs
 *.log
 
-# Dataset images
-dataset/**/*.jpg
-dataset/**/*.jpeg
-dataset/**/*.png
+# Dataset folder
+dataset/
