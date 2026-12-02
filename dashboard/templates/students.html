@@ -325,11 +325,16 @@
             });
             const data = await res.json();
             if (res.ok && data.status === 'success') {
-                showToast(data.message, 'success');
-                closeRegisterModal();
-                document.getElementById('registerForm').reset();
-                document.getElementById('student-page-stream').scrollIntoView({ behavior: 'smooth' });
-                monitorRegistrationProgress();
+                const camOk = await startBrowserWebcam();
+                if (camOk) {
+                    showToast(data.message, 'success');
+                    closeRegisterModal();
+                    document.getElementById('registerForm').reset();
+                    document.getElementById('student-page-stream').scrollIntoView({ behavior: 'smooth' });
+                    monitorRegistrationProgress();
+                } else {
+                    await fetch('/api/stop_camera', { method: 'POST' });
+                }
             } else {
                 showToast(data.message || 'Registration failed', 'error');
             }

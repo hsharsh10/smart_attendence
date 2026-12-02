@@ -138,6 +138,133 @@ class CameraStreamManager:
                 "reg_status": self.reg_status
             }
 
+    def _idle_frame(self):
+        blank = np.zeros((480, 640, 3), dtype=np.uint8)
+        cv2.putText(blank, "AI Camera System Offline / Idle", (130, 230),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (180, 180, 180), 2)
+        cv2.putText(blank, "Click 'Start AI Camera' or Register a Student to Turn ON Camera", (70, 270),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (100, 120, 140), 1)
+        return blank
+
+    def process_frame(self, frame):
+        """Process a single BGR frame for registration or monitoring and return annotated frame."""
+        if frame is None:
+            return self._idle_frame()
+
+        h_img, w_img, _ = frame.shape
+
+        # ----------------------------------------------------
+        # MODE 2: REGISTRATION
+        # ----------------------------------------------------
+        if self.mode == "registration":
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            faces = []
+            if self.face_detector:
+                faces = self.face_detector.detectMultiScale(
+                    gray, scaleFactor=1.1, minNeighbors=5, minSize=(50, 50)
+                )
+
+            if len(faces) == 0:
+                cv2.putText(frame, "Please face the camera directly", (30, 50),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 165, 255), 2)
+            else:
+                for (x, y, w, h) in faces:
+                    if self.reg_count < self.reg_max:
+                        self.reg_count += 1
+                        face_crop = frame[y:y+h, x:x+w]
+                        student_folder = os.path.join(BASE_DIR, "dataset", self.reg_name)
+                        os.makedirs(student_folder, exist_ok=True)
+                        filename = os.path.join(student_folder, f"{self.reg_count}.jpg")
+                        cv2.imwrite(filename, face_crop)
+
+                    cv2.rectangle(frame, (x, y), (x+w, y+h), (0, 255, 0), 2)
+                    cv2.putText(frame, f"{self.reg_name} ({self.reg_count}/{self.reg_max})",
+                                (x, y - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+
+            # Top Progress Bar
+            progress_pct = int((self.reg_count / self.reg_max) * w_img)
+            cv2.rectangle(frame, (0, 0), (w_img, 30), (20, 25, 30), -1)
+            cv2.rectangle(frame, (0, 0), (progress_pct, 30), (69, 212, 131), -1)
+            cv2.putText(frame, f"REGISTERING: {self.reg_name.upper()} - {self.reg_count}/{self.reg_max} IMAGES CAPTURED",
+                        (20, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+
+            # When 100 images reached, finish registration & retrain
+            if self.reg_count >= self.reg_max:
+                self.reg_status = "Retraining AI Model..."
+                cv2.putText(frame, "TRAINING FACE RECOGNITION MODEL...", (max(10, w_img // 2 - 180), h_img // 2),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+                self._trigger_retrain()
+                self.mode = "monitoring"
+
+            return frame
+
+        # ----------------------------------------------------
+        # MODE 3: AI MONITORING (Attendance + Attention)
+        # ----------------------------------------------------
+        elif self.mode == "monitoring":
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+
+            faces = []
+            if self.face_detector:
+                faces = self.face_detector.detectMultiScale(
+                    gray, scaleFactor=1.1, minNeighbors=5, minSize=(50, 50)
+                )
+
+            attention_results = []
+            if self.attention_engine:
+                attention_results = self.attention_engine.process(frame)
+
+            for (x, y, w, h) in faces:
+                name = "Unknown"
+                color = (0, 0, 255)
+                attendance_status = "NOT REGISTERED"
+
+                # LBPH Recognition
+                if self.recognizer and self.labels:
+                    face_crop = gray[y:y+h, x:x+w]
+                    face_resized = cv2.resize(face_crop, (200, 200))
+                    label, confidence = self.recognizer.predict(face_resized)
+
+                    if confidence < 70:
+                        name = self.labels.get(label, "Unknown")
+                        color = (0, 255, 0)
+                        mark_attendance(name)
+                        attendance_status = "PRESENT"
+
+                # Match Attention
+                attention_score = 0
+                attention_status = "NO DATA"
+                if self.attention_engine:
+                    att_data = self.attention_engine.match_face(x, y, w, h, attention_results)
+                    if att_data:
+                        attention_score = att_data.get("score", 0)
+                        attention_status = att_data.get("status", "NO DATA")
+
+                # Save Attention to DB
+                if name != "Unknown":
+                    update_attention(name, attention_score, attention_status)
+                    now = time.time()
+                    if name not in self.last_attention_save or (now - self.last_attention_save[name]) >= self.ATTENTION_SAVE_INTERVAL:
+                        save_attention(name, attention_score, attention_status)
+                        self.last_attention_save[name] = now
+
+                # Draw Annotations
+                cv2.rectangle(frame, (x, y), (x + w, y + h), color, 2)
+                cv2.putText(frame, name, (x, max(20, y - 10)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2)
+                cv2.putText(frame, f"Status: {attendance_status}", (x, y + h + 20),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
+                cv2.putText(frame, f"Focus: {attention_score:.1f}% ({attention_status})", (x, y + h + 40),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
+
+            # Header Badge
+            cv2.rectangle(frame, (0, 0), (w_img, 30), (15, 20, 25), -1)
+            cv2.putText(frame, "LIVE AI MONITORING - ATTENDANCE & ATTENTION TRACKER",
+                        (15, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (69, 212, 131), 1)
+            return frame
+
+        return self._idle_frame()
+
     def generate_frames(self):
         cap = None
 
@@ -152,14 +279,7 @@ class CameraStreamManager:
                         cap = None
                         print("[CameraStreamManager] Webcam released (Camera Hardware OFF).")
 
-                    # Generate static dark "Camera Offline" placeholder frame
-                    blank = np.zeros((480, 640, 3), dtype=np.uint8)
-                    cv2.putText(blank, "AI Camera System Offline / Idle", (130, 230),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.8, (180, 180, 180), 2)
-                    cv2.putText(blank, "Click 'Start AI Camera' or Register a Student to Turn ON Camera", (70, 270),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (100, 120, 140), 1)
-
-                    _, buf = cv2.imencode('.jpg', blank)
+                    _, buf = cv2.imencode('.jpg', self._idle_frame())
                     yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buf.tobytes() + b'\r\n')
                     time.sleep(0.5)
                     continue
@@ -185,119 +305,7 @@ class CameraStreamManager:
                     continue
 
                 frame = cv2.flip(frame, 1)
-                h_img, w_img, _ = frame.shape
-
-                # ----------------------------------------------------
-                # MODE 2: REGISTRATION
-                # ----------------------------------------------------
-                if self.mode == "registration":
-                    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                    faces = []
-                    if self.face_detector:
-                        faces = self.face_detector.detectMultiScale(
-                            gray, scaleFactor=1.1, minNeighbors=5, minSize=(50, 50)
-                        )
-
-                    if len(faces) == 0:
-                        cv2.putText(frame, "Please face the camera directly", (30, 50),
-                                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 165, 255), 2)
-                    else:
-                        for (x, y, w, h) in faces:
-                            if self.reg_count < self.reg_max:
-                                self.reg_count += 1
-                                face_crop = frame[y:y+h, x:x+w]
-                                student_folder = os.path.join(BASE_DIR, "dataset", self.reg_name)
-                                filename = os.path.join(student_folder, f"{self.reg_count}.jpg")
-                                cv2.imwrite(filename, face_crop)
-
-                            cv2.rectangle(frame, (x, y), (x+w, y+h), (0, 255, 0), 2)
-                            cv2.putText(frame, f"{self.reg_name} ({self.reg_count}/{self.reg_max})",
-                                        (x, y - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-
-                    # Top Progress Bar
-                    progress_pct = int((self.reg_count / self.reg_max) * w_img)
-                    cv2.rectangle(frame, (0, 0), (w_img, 30), (20, 25, 30), -1)
-                    cv2.rectangle(frame, (0, 0), (progress_pct, 30), (69, 212, 131), -1)
-                    cv2.putText(frame, f"REGISTERING: {self.reg_name.upper()} - {self.reg_count}/{self.reg_max} IMAGES CAPTURED",
-                                (20, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
-
-                    # When 100 images reached, finish registration & retrain
-                    if self.reg_count >= self.reg_max:
-                        self.reg_status = "Retraining AI Model..."
-                        cv2.putText(frame, "TRAINING FACE RECOGNITION MODEL...", (w_img // 2 - 180, h_img // 2),
-                                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-                        
-                        # Save frame before retraining
-                        _, buf = cv2.imencode('.jpg', frame)
-                        yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buf.tobytes() + b'\r\n')
-
-                        # Retrain in background thread
-                        self._trigger_retrain()
-                        self.mode = "monitoring"
-
-                # ----------------------------------------------------
-                # MODE 3: AI MONITORING (Attendance + Attention)
-                # ----------------------------------------------------
-                elif self.mode == "monitoring":
-                    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                    
-                    faces = []
-                    if self.face_detector:
-                        faces = self.face_detector.detectMultiScale(
-                            gray, scaleFactor=1.1, minNeighbors=5, minSize=(50, 50)
-                        )
-
-                    attention_results = []
-                    if self.attention_engine:
-                        attention_results = self.attention_engine.process(frame)
-
-                    for (x, y, w, h) in faces:
-                        name = "Unknown"
-                        color = (0, 0, 255)
-                        attendance_status = "NOT REGISTERED"
-
-                        # LBPH Recognition
-                        if self.recognizer and self.labels:
-                            face_crop = gray[y:y+h, x:x+w]
-                            face_resized = cv2.resize(face_crop, (200, 200))
-                            label, confidence = self.recognizer.predict(face_resized)
-
-                            if confidence < 70:
-                                name = self.labels.get(label, "Unknown")
-                                color = (0, 255, 0)
-                                marked = mark_attendance(name)
-                                attendance_status = "PRESENT"
-
-                        # Match Attention
-                        attention_score = 0
-                        attention_status = "NO DATA"
-                        if self.attention_engine:
-                            att_data = self.attention_engine.match_face(x, y, w, h, attention_results)
-                            if att_data:
-                                attention_score = att_data.get("score", 0)
-                                attention_status = att_data.get("status", "NO DATA")
-
-                        # Save Attention to DB
-                        if name != "Unknown":
-                            update_attention(name, attention_score, attention_status)
-                            now = time.time()
-                            if name not in self.last_attention_save or (now - self.last_attention_save[name]) >= self.ATTENTION_SAVE_INTERVAL:
-                                save_attention(name, attention_score, attention_status)
-                                self.last_attention_save[name] = now
-
-                        # Draw Annotations
-                        cv2.rectangle(frame, (x, y), (x + w, y + h), color, 2)
-                        cv2.putText(frame, name, (x, max(20, y - 10)),
-                                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2)
-                        cv2.putText(frame, f"Status: {attendance_status}", (x, y + h + 20),
-                                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
-                        cv2.putText(frame, f"Focus: {attention_score:.1f}% ({attention_status})", (x, y + h + 40),
-                                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
-
-                    # Header Badge
-                    cv2.rectangle(frame, (0, 0), (w_img, 30), (15, 20, 25), -1)
-                    cv2.putText(frame, "LIVE AI MONITORING - ATTENDANCE & ATTENTION TRACKER",
-                                (15, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (69, 212, 131), 1)
+                frame = self.process_frame(frame)
 
                 # Encode to JPEG
                 _, buffer = cv2.imencode('.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80])

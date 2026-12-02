@@ -156,6 +156,31 @@ def video_feed():
     )
 
 
+@app.route("/api/process_frame", methods=["POST"])
+def process_frame():
+    if 'logged_in' not in session:
+        return jsonify({'status': 'error', 'message': 'Not logged in'}), 401
+
+    file = request.files.get("frame")
+    if not file:
+        return jsonify({'status': 'error', 'message': 'No frame provided'}), 400
+
+    import cv2
+    import numpy as np
+
+    raw_bytes = file.read()
+    np_arr = np.frombuffer(raw_bytes, np.uint8)
+    frame = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+    if frame is None:
+        return jsonify({'status': 'error', 'message': 'Invalid image frame'}), 400
+
+    # Mirror frame to match webcam preview
+    frame = cv2.flip(frame, 1)
+    annotated = camera_manager.process_frame(frame)
+    _, buf = cv2.imencode('.jpg', annotated, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
+    return Response(buf.tobytes(), mimetype="image/jpeg")
+
+
 @app.route("/api/camera_status", methods=["GET"])
 def camera_status():
     return jsonify(camera_manager.get_status())

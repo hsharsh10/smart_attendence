@@ -973,9 +973,108 @@
                         btn.innerHTML = '<span class="icon">▶</span> <span class="btn-text">Start AI Camera</span>';
                     }
                     if (sideText) sideText.innerText = 'System Online';
+                    stopBrowserWebcam();
                 }
             } catch (e) {
                 console.error('Error checking camera status:', e);
+            }
+        }
+
+        // ── Browser WebRTC Webcam Streamer (works on Render HTTPS & localhost) ──
+        let _browserStream = null;
+        let _browserCamActive = false;
+        let _browserVideoEl = null;
+        let _browserCanvasEl = null;
+        let _lastObjectUrl = null;
+
+        function _getStreamImg() {
+            return document.getElementById('live-video-stream') || document.getElementById('student-page-stream');
+        }
+
+        async function startBrowserWebcam() {
+            const imgEl = _getStreamImg();
+            if (!imgEl) return true;
+            if (_browserCamActive && _browserStream) return true;
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showToast('Browser camera API unavailable. Use HTTPS or localhost.', 'error');
+                return false;
+            }
+
+            try {
+                _browserStream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+                    audio: false
+                });
+
+                if (!_browserVideoEl) {
+                    _browserVideoEl = document.createElement('video');
+                    _browserVideoEl.setAttribute('playsinline', '');
+                    _browserVideoEl.muted = true;
+                }
+                _browserVideoEl.srcObject = _browserStream;
+                await _browserVideoEl.play();
+
+                if (!_browserCanvasEl) {
+                    _browserCanvasEl = document.createElement('canvas');
+                }
+                _browserCanvasEl.width = 640;
+                _browserCanvasEl.height = 480;
+
+                _browserCamActive = true;
+                _pumpBrowserFrames();
+                return true;
+            } catch (err) {
+                console.error('getUserMedia error:', err);
+                showToast('Camera access denied or no webcam found: ' + err.message, 'error');
+                return false;
+            }
+        }
+
+        function stopBrowserWebcam() {
+            _browserCamActive = false;
+            if (_browserStream) {
+                _browserStream.getTracks().forEach(t => t.stop());
+                _browserStream = null;
+            }
+            if (_browserVideoEl) {
+                _browserVideoEl.srcObject = null;
+            }
+            if (_lastObjectUrl) {
+                URL.revokeObjectURL(_lastObjectUrl);
+                _lastObjectUrl = null;
+            }
+            const imgEl = _getStreamImg();
+            if (imgEl && !imgEl.src.endsWith('/video_feed')) {
+                imgEl.src = '/video_feed';
+            }
+        }
+
+        async function _pumpBrowserFrames() {
+            const ctx = _browserCanvasEl.getContext('2d');
+            while (_browserCamActive && _browserStream) {
+                try {
+                    const imgEl = _getStreamImg();
+                    if (imgEl && _browserVideoEl && _browserVideoEl.readyState >= 2) {
+                        ctx.drawImage(_browserVideoEl, 0, 0, _browserCanvasEl.width, _browserCanvasEl.height);
+                        const blob = await new Promise(resolve => _browserCanvasEl.toBlob(resolve, 'image/jpeg', 0.72));
+                        if (blob && _browserCamActive) {
+                            const form = new FormData();
+                            form.append('frame', blob, 'frame.jpg');
+                            const res = await fetch('/api/process_frame', { method: 'POST', body: form });
+                            if (res.ok && _browserCamActive) {
+                                const outBlob = await res.blob();
+                                const nextUrl = URL.createObjectURL(outBlob);
+                                imgEl.src = nextUrl;
+                                if (_lastObjectUrl) URL.revokeObjectURL(_lastObjectUrl);
+                                _lastObjectUrl = nextUrl;
+                            }
+                        }
+                    }
+                } catch (e) {
+                    console.error('Frame pump error:', e);
+                }
+                await new Promise(r => setTimeout(r, 80));
             }
         }
 
@@ -984,11 +1083,25 @@
             if (btn) btn.disabled = true;
             
             try {
-                const endpoint = isAiCameraActive ? '/api/stop_camera' : '/api/start_camera';
-                const res = await fetch(endpoint, { method: 'POST' });
-                const data = await res.json();
-                
-                showToast(data.message, data.status === 'success' ? (isAiCameraActive ? 'warning' : 'success') : 'error');
+                if (isAiCameraActive) {
+                    stopBrowserWebcam();
+                    const res = await fetch('/api/stop_camera', { method: 'POST' });
+                    const data = await res.json();
+                    showToast(data.message, data.status === 'success' ? 'warning' : 'error');
+                } else {
+                    const res = await fetch('/api/start_camera', { method: 'POST' });
+                    const data = await res.json();
+                    if (data.status === 'success') {
+                        const camOk = await startBrowserWebcam();
+                        if (camOk) {
+                            showToast(data.message, 'success');
+                        } else {
+                            await fetch('/api/stop_camera', { method: 'POST' });
+                        }
+                    } else {
+                        showToast(data.message || 'Failed to start camera', 'error');
+                    }
+                }
                 await checkCameraStatus();
             } catch (e) {
                 showToast('Failed to communicate with server', 'error');
